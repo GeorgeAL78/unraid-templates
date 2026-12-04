@@ -8,7 +8,7 @@ package index (OpenVPN, WireGuard, iptables), rewrites the four strings in the
 Overview, and leaves the file untouched when nothing changed. Prints CHANGED or
 UNCHANGED. Exits non-zero if a string it expects is missing.
 """
-import io, json, os, re, sys, tarfile, urllib.request
+import io, json, os, re, sys, tarfile, time, urllib.error, urllib.request
 import xml.etree.ElementTree as ET
 
 SRC = 'GeorgeAL78/pia-qbittorrent-docker'
@@ -24,7 +24,17 @@ def get(url):
     if token and url.startswith('https://api.github.com/'):
         headers['Authorization'] = 'Bearer ' + token
     req = urllib.request.Request(url, headers=headers)
-    return urllib.request.urlopen(req, timeout=60).read()
+    # Retry network blips (connection reset, timeout, 5xx) before failing the run.
+    for attempt in range(4):
+        try:
+            return urllib.request.urlopen(req, timeout=60).read()
+        except urllib.error.HTTPError as e:
+            if e.code < 500 or attempt == 3:
+                raise
+        except (urllib.error.URLError, OSError):
+            if attempt == 3:
+                raise
+        time.sleep(15 * (attempt + 1))
 
 
 def one(rx, text, what):
